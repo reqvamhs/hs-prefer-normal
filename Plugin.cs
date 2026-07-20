@@ -1,3 +1,4 @@
+using System.IO;
 using BepInEx;
 using BepInEx.Configuration;
 using BepInEx.Logging;
@@ -10,7 +11,7 @@ namespace HsPreferNormal
     {
         public const string PluginGuid = "com.reqvam.hspreferNormal";
         public const string PluginName = "Prefer Normal Cards";
-        public const string PluginVersion = "1.0.0";
+        public const string PluginVersion = "1.0.1";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> PreferNormalEnabled;
@@ -19,16 +20,20 @@ namespace HsPreferNormal
         {
             Log = Logger;
 
+            // Config file name must match the assembly name for Firestone's Mod Manager
+            ConfigFile fsConfig = new ConfigFile(
+                Path.Combine(Paths.ConfigPath, "HsPreferNormal.cfg"), true);
+
             // Firestone Mod Manager metadata
-            Config.Bind("General", "Name", PluginName);
-            Config.Bind("General", "Guid", PluginGuid);
-            Config.Bind("General", "Version", PluginVersion);
-            Config.Bind("General", "DownloadLink", "https://github.com/reqvamhs/hs-prefer-normal");
-            Config.Bind("General", "Description",
+            fsConfig.Bind("General", "Name", PluginName);
+            fsConfig.Bind("General", "Guid", PluginGuid);
+            fsConfig.Bind("General", "Version", PluginVersion);
+            fsConfig.Bind("General", "DownloadLink", "https://github.com/reqvamhs/hs-prefer-normal");
+            fsConfig.Bind("General", "Description",
                 "Deck imports and deckbuilder default to normal card copies instead of Golden/Diamond/Signature.");
 
             // Feature toggle (editable in BepInEx/config without rebuilding)
-            PreferNormalEnabled = Config.Bind("Features", "PreferNormalCopies", true,
+            PreferNormalEnabled = fsConfig.Bind("Features", "PreferNormalCopies", true,
                 "When adding cards to a deck (imports, templates, clicking cards), prefer normal copies if owned.");
 
             new Harmony(PluginGuid).PatchAll();
