@@ -38,13 +38,22 @@ You need BepInEx 5 in your Hearthstone folder — via **either** route — then 
 
 ## Configuration (optional)
 
-The mod works out of the box; this is only for turning it off without uninstalling.
-After the first launch, edit `<GameDir>\BepInEx\config\com.reqvam.hspreferNormal.cfg`:
+To turn off the mod or assign different priority for card qualities edit `<GameDir>\BepInEx\config\HsPreferNormal.cfg`:
 
 ```ini
 [Features]
 ## Master toggle — set to false for vanilla behavior. No rebuild needed.
 PreferNormalCopies = true
+
+## Card qualities tried in order when filling decks; the first quality you own
+## copies of is used. Valid values: NORMAL, GOLDEN, DIAMOND, SIGNATURE.
+## Qualities not listed fall back to the game default order
+## (Diamond > Signature > Golden > Normal), so decks always fill.
+## Examples:
+##   PremiumPriority = NORMAL              (default - normal copies first)
+##   PremiumPriority = SIGNATURE,NORMAL    (prefer signatures, then normal)
+##   PremiumPriority = GOLDEN              (golden if owned, otherwise game default)
+PremiumPriority = NORMAL
 ```
 
 ## Building from source
