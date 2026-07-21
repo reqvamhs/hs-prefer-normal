@@ -11,10 +11,11 @@ namespace HsPreferNormal
     {
         public const string PluginGuid = "com.reqvam.hspreferNormal";
         public const string PluginName = "Prefer Normal Cards";
-        public const string PluginVersion = "1.0.1";
+        public const string PluginVersion = "1.1.0";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> PreferNormalEnabled;
+        internal static ConfigEntry<string> PremiumPriority;
 
         private void Awake()
         {
@@ -32,9 +33,13 @@ namespace HsPreferNormal
             fsConfig.Bind("General", "Description",
                 "Deck imports and deckbuilder default to normal card copies instead of Golden/Diamond/Signature.");
 
-            // Feature toggle (editable in BepInEx/config without rebuilding)
+            // Feature toggles (editable in BepInEx/config without rebuilding)
             PreferNormalEnabled = fsConfig.Bind("Features", "PreferNormalCopies", true,
-                "When adding cards to a deck (imports, templates, clicking cards), prefer normal copies if owned.");
+                "When adding cards to a deck (imports, templates, clicking cards), use the PremiumPriority order below instead of the game default (Diamond, Signature, Golden, Normal).");
+            PremiumPriority = fsConfig.Bind("Features", "PremiumPriority", "NORMAL",
+                "Comma-separated card qualities tried in order; the first owned quality is used. " +
+                "Valid values: NORMAL, GOLDEN, DIAMOND, SIGNATURE. Qualities not listed fall back to " +
+                "the game default order. Example: SIGNATURE,NORMAL");
 
             new Harmony(PluginGuid).PatchAll();
             Log.LogInfo($"{PluginName} {PluginVersion} loaded.");
@@ -60,17 +65,23 @@ namespace HsPreferNormal
 
             try
             {
-                if (__instance.CanCardBeAddedAsOwned(cardId, TAG_PREMIUM.NORMAL))
+                string priority = Plugin.PremiumPriority?.Value ?? "NORMAL";
+                foreach (string raw in priority.Split(','))
                 {
-                    __result = TAG_PREMIUM.NORMAL;
-                    return false; // skip original: normal copy owned, use it
+                    if (!System.Enum.TryParse(raw.Trim(), true, out TAG_PREMIUM premium))
+                        continue;
+                    if (__instance.CanCardBeAddedAsOwned(cardId, premium))
+                    {
+                        __result = premium;
+                        return false; // first owned quality in the configured order wins
+                    }
                 }
             }
             catch (System.Exception e)
             {
                 Plugin.Log.LogError($"PreferNormalCopies prefix failed for '{cardId}': {e}");
             }
-            return true; // no normal copy owned -> original priority (diamond/signature/golden)
+            return true; // nothing in the configured order owned -> game default priority
         }
     }
 }
