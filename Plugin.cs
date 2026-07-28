@@ -11,7 +11,7 @@ namespace HsPreferNormal
     {
         public const string PluginGuid = "com.reqvam.hspreferNormal";
         public const string PluginName = "Prefer Normal Cards";
-        public const string PluginVersion = "1.1.0";
+        public const string PluginVersion = "1.1.1";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> PreferNormalEnabled;
@@ -49,10 +49,10 @@ namespace HsPreferNormal
     /// <summary>
     /// The game fills decks (deck-code imports, templates, manual clicks) by asking
     /// CollectionDeck.GetPreferredPremiumThatCanBeAdded(cardId), whose built-in priority is
-    /// DIAMOND -> SIGNATURE -> GOLDEN -> NORMAL (verified in Assembly-CSharp IL).
-    /// ReconcileOwnershipOnAdd uses it to swap imported unowned slots to owned premium copies.
-    /// This prefix checks NORMAL first; if no normal copy is owned, the original method runs,
-    /// so decks still fill with premium copies as a fallback (never missing cards).
+    /// DIAMOND -> SIGNATURE -> GOLDEN -> NORMAL. This prefix walks the configured
+    /// PremiumPriority order instead and uses the first quality with owned copies; if
+    /// nothing in the configured order is owned, the original method runs, so decks
+    /// still fill exactly as vanilla (never missing cards, craft counting unaffected).
     /// </summary>
     [HarmonyPatch(typeof(CollectionDeck), nameof(CollectionDeck.GetPreferredPremiumThatCanBeAdded))]
     public static class PreferNormalCopies
@@ -60,7 +60,7 @@ namespace HsPreferNormal
         [HarmonyPrefix]
         public static bool Prefix(CollectionDeck __instance, string cardId, ref TAG_PREMIUM? __result)
         {
-            if (!Plugin.PreferNormalEnabled.Value)
+            if (Plugin.PreferNormalEnabled?.Value != true)
                 return true;
 
             try
@@ -68,7 +68,8 @@ namespace HsPreferNormal
                 string priority = Plugin.PremiumPriority?.Value ?? "NORMAL";
                 foreach (string raw in priority.Split(','))
                 {
-                    if (!System.Enum.TryParse(raw.Trim(), true, out TAG_PREMIUM premium))
+                    if (!System.Enum.TryParse(raw.Trim(), true, out TAG_PREMIUM premium) ||
+                        !System.Enum.IsDefined(typeof(TAG_PREMIUM), premium))
                         continue;
                     if (__instance.CanCardBeAddedAsOwned(cardId, premium))
                     {
