@@ -10,9 +10,9 @@ Purely cosmetic/UX — no gameplay advantage, no unlocked content, nothing you d
 
 ## How it works
 
-The game decides which quality to use via `CollectionDeck.GetPreferredPremiumThatCanBeAdded(cardId)`, whose built-in priority is `DIAMOND → SIGNATURE → GOLDEN → NORMAL`. During deck-code imports, `CollectionDeck.ReconcileOwnershipOnAdd` calls it for every slot to swap in your owned copies — that's the exact code path that turns imports golden/signature.
+The game decides which quality to use via `CollectionDeck.GetPreferredPremiumThatCanBeAdded(cardId, out variantId)`, whose built-in priority is `DIAMOND → SIGNATURE → GOLDEN → NORMAL`. During deck-code imports, `CollectionDeck.ReconcileOwnershipOnAdd` calls it for every slot to swap in your owned copies — that's the exact code path that turns imports golden/signature.
 
-This plugin installs a single [Harmony](https://github.com/BepInEx/HarmonyX) prefix on that method: it checks `CanCardBeAddedAsOwned(cardId, TAG_PREMIUM.NORMAL)` first and returns `NORMAL` when possible; otherwise the original method runs unchanged. The same method also drives deck templates, sideboards, and collection-browser clicks, so the whole deckbuilder defaults to normal.
+This plugin installs a single [Harmony](https://github.com/BepInEx/HarmonyX) prefix on that method: it walks your `PremiumPriority` order through the game's own `CanAnyVariantBeAddedAsOwned(cardId, premium, out variantId)` check and returns the first quality (and owned art variant) you have; otherwise the original method runs unchanged. If a client update changes these methods, the patch disables itself with a warning in `LogOutput.log` rather than breaking imports. The same method also drives deck templates, sideboards, and collection-browser clicks, so the whole deckbuilder defaults to normal.
 
 ## Installation
 

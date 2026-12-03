@@ -11,7 +11,7 @@ namespace HsPreferNormal
     {
         public const string PluginGuid = "com.reqvam.hspreferNormal";
         public const string PluginName = "Prefer Normal Cards";
-        public const string PluginVersion = "1.1.1";
+        public const string PluginVersion = "1.2.0";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> PreferNormalEnabled;
@@ -48,17 +48,41 @@ namespace HsPreferNormal
 
     /// <summary>
     /// The game fills decks (deck-code imports, templates, manual clicks) by asking
-    /// CollectionDeck.GetPreferredPremiumThatCanBeAdded(cardId), whose built-in priority is
-    /// DIAMOND -> SIGNATURE -> GOLDEN -> NORMAL. This prefix walks the configured
-    /// PremiumPriority order instead and uses the first quality with owned copies; if
-    /// nothing in the configured order is owned, the original method runs, so decks
-    /// still fill exactly as vanilla (never missing cards, craft counting unaffected).
+    /// CollectionDeck.GetPreferredPremiumThatCanBeAdded(cardId, out variantId), whose built-in
+    /// priority is DIAMOND -> SIGNATURE -> GOLDEN -> NORMAL. For each quality it calls the private
+    /// CanAnyVariantBeAddedAsOwned(cardId, premium, out variantId), which also picks which art
+    /// variant of that quality is owned. This prefix walks the configured PremiumPriority order
+    /// through that same helper, so the variant id handed back to the caller is always one the
+    /// player actually owns. If nothing in the configured order is owned, the original method
+    /// runs, so decks still fill exactly as vanilla (never missing cards, craft counting unaffected).
     /// </summary>
     [HarmonyPatch(typeof(CollectionDeck), nameof(CollectionDeck.GetPreferredPremiumThatCanBeAdded))]
     public static class PreferNormalCopies
     {
+        private delegate bool CanAnyVariantFn(CollectionDeck deck, string cardId, TAG_PREMIUM premium, out int variantId);
+
+        private static CanAnyVariantFn canAnyVariant;
+
+        // Runs before Harmony resolves the target. Returning false skips the patch cleanly
+        // (vanilla behaviour) instead of letting a future client signature change break imports.
+        static bool Prepare()
+        {
+            var target = AccessTools.Method(typeof(CollectionDeck), "GetPreferredPremiumThatCanBeAdded",
+                new[] { typeof(string), typeof(int).MakeByRefType() });
+            var helper = AccessTools.Method(typeof(CollectionDeck), "CanAnyVariantBeAddedAsOwned",
+                new[] { typeof(string), typeof(TAG_PREMIUM), typeof(int).MakeByRefType() });
+            if (target == null || helper == null || target.GetParameters()[1].Name != "variantId")
+            {
+                Plugin.Log.LogWarning("CollectionDeck premium-selection methods changed in this client build; " +
+                    "PreferNormalCopies disabled (deckbuilder uses game default). An update to the mod is needed.");
+                return false;
+            }
+            canAnyVariant = (CanAnyVariantFn)System.Delegate.CreateDelegate(typeof(CanAnyVariantFn), null, helper);
+            return true;
+        }
+
         [HarmonyPrefix]
-        public static bool Prefix(CollectionDeck __instance, string cardId, ref TAG_PREMIUM? __result)
+        public static bool Prefix(CollectionDeck __instance, string cardId, ref int variantId, ref TAG_PREMIUM? __result)
         {
             if (Plugin.PreferNormalEnabled?.Value != true)
                 return true;
@@ -71,8 +95,9 @@ namespace HsPreferNormal
                     if (!System.Enum.TryParse(raw.Trim(), true, out TAG_PREMIUM premium) ||
                         !System.Enum.IsDefined(typeof(TAG_PREMIUM), premium))
                         continue;
-                    if (__instance.CanCardBeAddedAsOwned(cardId, premium))
+                    if (canAnyVariant(__instance, cardId, premium, out int ownedVariant))
                     {
+                        variantId = ownedVariant;
                         __result = premium;
                         return false; // first owned quality in the configured order wins
                     }
